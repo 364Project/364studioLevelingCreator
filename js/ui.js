@@ -1,7 +1,7 @@
 import {state} from "./state.js";
 import {lutNames} from "./lut.js";
 import {transitions} from "./transitions.js";
-import {vectors} from "./vectors/index.js";
+import {vectors} from "./index.js";
 export function buildUI(el,handlers){
  el.innerHTML=`
  <label>LUT <select id="lut">${lutNames.map(n=>`<option>${n}</option>`).join("")}</select></label>
