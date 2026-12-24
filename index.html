@@ -1,0 +1,28 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Editor Video 364</title><link rel="stylesheet" href="css/style.css?v=4"></head>
+<body>
+<header><h1>Editor Video 364</h1></header>
+<div id="err" style="display:none;background:#7a1f1f;color:#fff;padding:14px;border-radius:12px;margin:10px 0;word-break:break-word"></div>
+<label class="upload">📹 PILIH VIDEO<input id="upload" type="file" accept="video/*" multiple hidden></label>
+<div id="stage">
+<canvas id="preview" width="540" height="960"></canvas>
+<div class="transport">
+<button id="play">▶</button>
+<input id="seek" type="range" min="0" max="1000" value="0">
+<span id="time">0:00 / 0:00</span>
+</div>
+<div id="clipinfo">Belum ada video. Tap canvas buat titik fokus.</div>
+</div>
+<section id="panel"></section>
+<div class="row"><button id="export">⬇ Export</button><button id="share">Share</button></div>
+<a class="btn" href="https://www.tiktok.com/tiktokstudio" target="_blank">Upload ke TikTok Studio</a>
+<video id="video" playsinline crossorigin="anonymous" hidden></video>
+<audio id="musicEl" loop hidden></audio><audio id="voiceEl" hidden></audio>
+<script>
+function showErr(m){var e=document.getElementById('err');e.style.display='block';e.textContent='⚠️ JS error: '+m;}
+window.addEventListener('error',function(ev){showErr((ev.message||'file gagal dimuat')+' '+((ev.target&&(ev.target.src||ev.target.href))||ev.filename||''));},true);
+window.addEventListener('unhandledrejection',function(ev){showErr(ev.reason&&ev.reason.message||ev.reason);});
+</script>
+<script type="module" src="js/main.js?v=4"></script>
+</body></html>
