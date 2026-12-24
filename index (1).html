@@ -1,0 +1,318 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Editor Video 364</title><style>
+*{box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;background:#141210;color:#f3ead9;margin:0;padding:14px;max-width:640px;margin:auto}
+h1{font-size:26px;margin:6px 0 12px}
+.upload{display:block;background:#b5542d;color:#fff;text-align:center;padding:16px;border-radius:14px;font-weight:800;font-size:17px}
+#stage{position:sticky;top:0;background:#141210;padding:10px 0;z-index:5}
+canvas{width:min(62vw,300px);aspect-ratio:9/16;display:block;margin:auto;background:#000;border-radius:14px}
+.transport{display:flex;align-items:center;gap:10px;margin-top:10px}
+.transport button{width:52px;height:44px;font-size:18px;flex:none}
+.transport input{flex:1}
+#time{font-size:13px;white-space:nowrap}
+#clipinfo{text-align:center;font-size:13px;opacity:.75;margin-top:6px}
+button,.btn{background:#2a241e;color:#f3ead9;border:1px solid #4a3f33;padding:11px 15px;border-radius:10px;text-decoration:none;display:inline-block;font-size:15px}
+button.on{background:#b5542d;color:#fff}
+.row{display:flex;gap:8px;justify-content:center;margin:12px}
+section{background:#1e1a16;border-radius:14px;padding:6px 14px 14px;margin:12px auto}
+details{border-bottom:1px solid #332b22;padding:10px 0}
+summary{font-weight:700;font-size:16px;padding:6px 0;cursor:pointer}
+label{display:block;margin:10px 0;font-size:14px}
+input[type=text],input:not([type]),select{width:100%;padding:11px;border-radius:8px;border:1px solid #4a3f33;background:#141210;color:#f3ead9;margin-top:5px;font-size:15px}
+input[type=range]{width:100%;height:32px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{border:1px solid #4a3f33;border-radius:999px;padding:9px 14px;background:#2a241e}
+.chip.on{background:#b5542d;color:#fff;border-color:#b5542d}
+.txtitem{display:flex;justify-content:space-between;align-items:center;background:#2a241e;border-radius:8px;padding:8px 12px;margin:6px 0}
+</style></head>
+<body>
+<header><h1>Editor Video 364</h1></header>
+<div id="err" style="display:none;background:#7a1f1f;color:#fff;padding:14px;border-radius:12px;margin:10px 0;word-break:break-word"></div>
+<label class="upload">📹 PILIH VIDEO<input id="upload" type="file" accept="video/*" multiple hidden></label>
+<div id="stage">
+<canvas id="preview" width="540" height="960"></canvas>
+<div class="transport">
+<button id="play">▶</button>
+<input id="seek" type="range" min="0" max="1000" value="0">
+<span id="time">0:00 / 0:00</span>
+</div>
+<div id="clipinfo">Belum ada video. Tap canvas buat titik fokus.</div>
+</div>
+<section id="panel"></section>
+<div class="row"><button id="export">⬇ Export</button><button id="share">Share</button></div>
+<a class="btn" href="https://www.tiktok.com/tiktokstudio" target="_blank">Upload ke TikTok Studio</a>
+<video id="video" playsinline crossorigin="anonymous" hidden></video>
+<audio id="musicEl" loop hidden></audio><audio id="voiceEl" hidden></audio>
+<script>
+function showErr(m){var e=document.getElementById('err');e.style.display='block';e.textContent='⚠️ JS error: '+m;}
+window.addEventListener('error',function(ev){showErr((ev.message||'file gagal dimuat')+' '+((ev.target&&(ev.target.src||ev.target.href))||ev.filename||''));},true);
+window.addEventListener('unhandledrejection',function(ev){showErr(ev.reason&&ev.reason.message||ev.reason);});
+</script>
+<script>
+const state={clips:[],index:0,playing:false,lut:"street",lutIntensity:.75,
+transition:"cut",title:"pagi di jalanan",label:"24 DES 2026",closing:"@egmrfn",
+texts:[],subtitles:[],vectors:new Set(["sepeda"]),focus:{x:.5,y:.45,blur:0,radius:.35,zoom:0,start:0,end:999},
+voiceUrl:null,musicUrl:null,vol:{voice:1,music:.35,clip:1}};
+
+const LUTS={street:"contrast(1.12) saturate(.82) sepia(.18) brightness(.96)",
+coffee:"contrast(1.05) saturate(.9) sepia(.38) brightness(1.02)",
+rust:"contrast(1.15) saturate(.95) sepia(.45) hue-rotate(-8deg)",
+clean:"contrast(1.03) saturate(1.02) brightness(1.03)"};
+function lutFilter(name,i){return i<=0?"none":LUTS[name]||"none"}
+const lutNames=Object.keys(LUTS);
+
+const transitions=["cut","fade","dissolve","zoom"];
+function transitionAlpha(type,p){ // p 0..1 di sambungan klip
+ if(type==="fade") return Math.sin(p*Math.PI);
+ if(type==="dissolve") return p;
+ return 0;}
+
+function drawOverlay(ctx,W,H,t,s){
+ ctx.fillStyle="#f3ead9";ctx.textAlign="left";
+ if(t<2.5){const a=Math.min(1,t/.5,(2.5-t)/.5);ctx.globalAlpha=Math.max(0,a);
+  ctx.font="700 44px 'Inter Tight',sans-serif";ctx.fillText(s.title,36,H-150);
+  ctx.font="500 19px Inter,sans-serif";ctx.fillText(s.label,38,H-185);ctx.globalAlpha=1;}
+ const d=ctx.canvas.duration||0;
+ if(d&&t>d-2){ctx.globalAlpha=Math.min(1,(d-t)/.5);ctx.font="700 34px 'Inter Tight'";
+  ctx.fillText(s.closing,36,H-120);ctx.globalAlpha=1;}
+ for(const x of s.texts){if(t>=x.start&&t<=x.end){ctx.font=`700 ${x.size||36}px 'Inter Tight'`;
+  ctx.fillText(x.text,x.x*W,x.y*H);}}
+ const sub=s.subtitles.find(x=>t>=x.start&&t<=x.end);
+ if(sub){ctx.textAlign="center";ctx.font="700 30px Inter";
+  ctx.strokeStyle="rgba(0,0,0,.8)";ctx.lineWidth=6;ctx.strokeText(sub.text,W/2,H-70);
+  ctx.fillText(sub.text,W/2,H-70);}
+}
+function draw_sepeda(ctx,t,x,y,s,c){ctx.strokeStyle=c;ctx.lineWidth=3*s;ctx.lineCap="round";
+const w=(cx)=>{ctx.beginPath();ctx.arc(cx,y,16*s,0,7);ctx.stroke();
+for(let i=0;i<3;i++){const a=t*6+i*2.1;ctx.beginPath();ctx.moveTo(cx,y);
+ctx.lineTo(cx+Math.cos(a)*16*s,y+Math.sin(a)*16*s);ctx.stroke()}};
+w(x-26*s);w(x+28*s);
+ctx.beginPath();ctx.moveTo(x-26*s,y);ctx.lineTo(x-4*s,y-24*s);ctx.lineTo(x+28*s,y);
+ctx.lineTo(x+8*s,y-26*s);ctx.lineTo(x-4*s,y-24*s);ctx.stroke();
+const px=x+2*s,py=y-4*s; // pedal muter, lutut nekuk
+for(const ph of [0,Math.PI]){const a=t*6+ph,fx=px+Math.cos(a)*11*s,fy=py+Math.sin(a)*11*s;
+const kx=(px+fx)/2+8*s,ky=Math.min(py,fy)-16*s;
+ctx.beginPath();ctx.moveTo(px,py-30*s);ctx.lineTo(kx,ky);ctx.lineTo(fx,fy);ctx.stroke();}
+ctx.beginPath();ctx.moveTo(px,py-30*s);ctx.lineTo(px+14*s,py-44*s);ctx.stroke();
+ctx.beginPath();ctx.arc(px+18*s,py-50*s,7*s,0,7);ctx.stroke();
+ctx.beginPath();ctx.moveTo(px+14*s,py-44*s);ctx.lineTo(x+24*s,y-30*s);ctx.stroke();}
+function draw_berlari(ctx,t,x,y,s,c){ctx.strokeStyle=c;ctx.lineWidth=4*s;ctx.lineCap="round";
+const bob=Math.abs(Math.sin(t*9))*6*s,hipY=y-42*s-bob,hipX=x;
+for(const ph of [0,Math.PI]){const a=Math.sin(t*9+ph),lift=Math.max(0,Math.cos(t*9+ph))*18*s;
+const fx=hipX+a*30*s,fy=y-lift,kx=(hipX+fx)/2+14*s,ky=(hipY+fy)/2-8*s;
+ctx.beginPath();ctx.moveTo(hipX,hipY);ctx.lineTo(kx,ky);ctx.lineTo(fx,fy);ctx.stroke();
+const hx=hipX-a*20*s,hy=hipY-18*s+6*s;
+ctx.beginPath();ctx.moveTo(hipX+8*s,hipY-30*s);ctx.lineTo(hx,hy);ctx.stroke();}
+ctx.beginPath();ctx.moveTo(hipX,hipY);ctx.lineTo(hipX+12*s,hipY-34*s);ctx.stroke();
+ctx.beginPath();ctx.arc(hipX+18*s,hipY-44*s,8*s,0,7);ctx.stroke();}
+function draw_berjalan(ctx,t,x,y,s,c){ctx.strokeStyle=c;ctx.lineWidth=4*s;ctx.lineCap="round";
+const bob=Math.abs(Math.sin(t*5))*3*s,hipY=y-44*s-bob;
+for(const ph of [0,Math.PI]){const a=Math.sin(t*5+ph);
+const fx=x+a*20*s,fy=y-Math.max(0,Math.cos(t*5+ph))*6*s;
+ctx.beginPath();ctx.moveTo(x,hipY);ctx.lineTo((x+fx)/2+6*s,(hipY+fy)/2);ctx.lineTo(fx,fy);ctx.stroke();
+ctx.beginPath();ctx.moveTo(x+4*s,hipY-30*s);ctx.lineTo(x-a*16*s,hipY-8*s);ctx.stroke();}
+ctx.beginPath();ctx.moveTo(x,hipY);ctx.lineTo(x+4*s,hipY-34*s);ctx.stroke();
+ctx.beginPath();ctx.arc(x+6*s,hipY-45*s,8*s,0,7);ctx.stroke();}
+function draw_matahari(ctx,t,x,y,s,c){ctx.strokeStyle=c;ctx.lineWidth=3*s;
+const p=Math.min(1,(t%6)/3),cy=y+20*s-p*34*s;
+ctx.beginPath();ctx.arc(x,cy,16*s,Math.PI,0);ctx.stroke();
+for(let i=0;i<5;i++){const a=Math.PI+i*Math.PI/4;
+ctx.beginPath();ctx.moveTo(x+Math.cos(a)*22*s,cy+Math.sin(a)*22*s);
+ctx.lineTo(x+Math.cos(a)*(30+p*8)*s,cy+Math.sin(a)*(30+p*8)*s);ctx.stroke();}
+ctx.beginPath();ctx.moveTo(x-42*s,y+20*s);ctx.lineTo(x+42*s,y+20*s);ctx.stroke();}
+function draw_awan(ctx,t,x,y,s,c){ctx.strokeStyle=c;ctx.lineWidth=3*s;
+const ox=((t*14)%160)-80;ctx.beginPath();
+ctx.arc(x+ox,y,16*s,Math.PI*.5,Math.PI*1.5);ctx.arc(x+ox+18*s,y-10*s,20*s,Math.PI,0);
+ctx.arc(x+ox+40*s,y,15*s,Math.PI*1.5,Math.PI*.5);ctx.closePath();ctx.stroke();}
+function draw_kopi(ctx,t,x,y,s,c){ctx.strokeStyle=c;ctx.lineWidth=3*s;
+ctx.strokeRect(x-18*s,y-8*s,36*s,26*s);
+ctx.beginPath();ctx.arc(x+24*s,y+5*s,9*s,-1.2,1.2);ctx.stroke();
+for(const dx of[-8,4]){ctx.beginPath();
+for(let i=0;i<=20;i++){const p=i/20;
+ctx.lineTo(x+(dx+Math.sin(t*3+p*6)*4)*s,y-(14+p*26)*s);}ctx.stroke();}}
+function draw_hujan(ctx,t,x,y,s,c){ctx.strokeStyle=c;ctx.lineWidth=2*s;
+for(let i=0;i<26;i++){const rx=x-70*s+(i*37%140)*s;
+const ry=y-60*s+((t*160+i*53)%130)*s;
+ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx-5*s,ry+14*s);ctx.stroke();}}
+const vectors={sepeda:draw_sepeda,berlari:draw_berlari,berjalan:draw_berjalan,matahari:draw_matahari,awan:draw_awan,kopi:draw_kopi,hujan:draw_hujan};
+
+function drawVectors(ctx,W,H,t,active){
+ const pos={sepeda:[90,H-90],berlari:[90,H-80],berjalan:[90,H-80],
+ matahari:[80,110],awan:[110,90],kopi:[W-70,H-100],hujan:[W/2,150]};
+ for(const name of active){const [x,y]=pos[name]||[90,H-90];
+  vectors[name](ctx,t,x,y,1,"#f3ead9");}}
+
+async function recordVoice(onText){
+ const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+ const rec=new MediaRecorder(stream),chunks=[];
+ rec.ondataavailable=e=>chunks.push(e.data);
+ const done=new Promise(r=>rec.onstop=()=>r(URL.createObjectURL(new Blob(chunks))));
+ // subtitle dari suara (Chrome Android)
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ let sr=null;
+ if(SR&&onText){sr=new SR();sr.lang="id-ID";sr.continuous=true;sr.interimResults=true;
+  sr.onresult=e=>{let txt="";for(const r of e.results)txt+=r[0].transcript;onText(txt)};sr.start();}
+ rec.start();
+ return {stop:async()=>{rec.stop();sr&&sr.stop();stream.getTracks().forEach(t=>t.stop());return done}};
+}
+function drawFocus(ctx,draw,W,H,t,f){
+ if((!f.blur&&!f.zoom)||t<f.start||t>f.end)return false;
+ ctx.save();ctx.filter=`blur(${f.blur}px)`;draw(ctx,0,0,W,H);ctx.restore();
+ ctx.save();ctx.beginPath();ctx.arc(f.x*W,f.y*H,f.radius*W,0,7);ctx.clip();
+ const z=1+f.zoom*.4,dw=W*z,dh=H*z;
+ draw(ctx,f.x*W-dw*f.x,f.y*H-dh*f.y,dw,dh);ctx.restore();
+ return true;
+}
+async function exportVideo(canvas,video,audios,onDone,onProgress){
+ const stream=canvas.captureStream(30);
+ try{
+  const ac=new AudioContext(),dest=ac.createMediaStreamDestination();
+  for(const a of audios){if(!a.src)continue;
+   const src=ac.createMediaElementSource(a),g=ac.createGain();
+   g.gain.value=a.volume;src.connect(g);g.connect(dest);g.connect(ac.destination);}
+  dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+ }catch(e){console.warn("audio export",e)}
+ const mime=MediaRecorder.isTypeSupported("video/mp4")?"video/mp4":"video/webm";
+ const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:14_000_000});
+ const chunks=[];rec.ondataavailable=e=>chunks.push(e.data);
+ rec.onstop=()=>onDone(new Blob(chunks,{type:mime}));
+ video.currentTime=0;
+ audios.forEach(a=>{if(a.src){a.currentTime=0;a.play().catch(()=>{})}});
+ await video.play();rec.start(250);
+ const iv=setInterval(()=>onProgress&&onProgress(video.currentTime,video.duration),250);
+ video.onended=()=>{clearInterval(iv);audios.forEach(a=>a.pause());rec.stop();};
+}
+async function shareFile(blob){
+ const ext=blob.type.includes("mp4")?"mp4":"webm";
+ const file=new File([blob],"editor364."+ext,{type:blob.type});
+ if(navigator.canShare&&navigator.canShare({files:[file]}))
+  await navigator.share({files:[file],title:"Editor Video 364"});
+ else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download=file.name;a.click();}
+}
+function buildUI(el,h){
+ el.innerHTML=`
+ <details open><summary>🎨 LUT & Transisi</summary>
+ <label>LUT <select id="lut">${lutNames.map(n=>`<option>${n}</option>`).join("")}</select></label>
+ <label>Intensity <input id="lutI" type="range" min="0" max="1" step=".01" value=".75"></label>
+ <label>Transisi antar klip <select id="trans">${transitions.map(n=>`<option>${n}</option>`).join("")}</select></label></details>
+ <details open><summary>✍️ Teks & Overlay</summary>
+ <label>Judul opening <input id="title" value="${state.title}"></label>
+ <label>Label <input id="label" value="${state.label}"></label>
+ <label>Teks closing <input id="closing" value="${state.closing}"></label>
+ <label>Tambah teks bebas <input id="newText" placeholder="tulis teksnya"></label>
+ <button id="addText">+ Tambah teks</button><div id="txtlist"></div></details>
+ <details open><summary>🚲 Vector bergerak</summary>
+ <div class="chips">${Object.keys(vectors).map(n=>`<button class="chip vec ${state.vectors.has(n)?"on":""}" data-v="${n}">${n}</button>`).join("")}</div></details>
+ <details><summary>🎯 Fokus subjek</summary>
+ <p style="font-size:13px;opacity:.8">Tap titik subjek di preview, lalu naikkan blur/zoom.</p>
+ <label>Blur sekeliling <input id="fBlur" type="range" min="0" max="18" value="0"></label>
+ <label>Zoom subjek <input id="fZoom" type="range" min="0" max="1" step=".01" value="0"></label></details>
+ <details><summary>🎙 Suara & Musik</summary>
+ <button id="rec">🎙 Mulai rekam suara + subtitle</button>
+ <label>Musik background <input id="music" type="file" accept="audio/*"></label>
+ <label>Volume musik <input id="volMusic" type="range" min="0" max="1" step=".01" value=".35"></label>
+ <label>Volume video <input id="volClip" type="range" min="0" max="1" step=".01" value="1"></label></details>`;
+ const q=s=>el.querySelector(s);
+ q("#lut").onchange=e=>state.lut=e.target.value;
+ q("#lutI").oninput=e=>state.lutIntensity=+e.target.value;
+ q("#trans").onchange=e=>state.transition=e.target.value;
+ q("#title").oninput=e=>state.title=e.target.value;
+ q("#label").oninput=e=>state.label=e.target.value;
+ q("#closing").oninput=e=>state.closing=e.target.value;
+ const renderTexts=()=>{q("#txtlist").innerHTML=state.texts.map((t,i)=>
+  `<div class="txtitem"><span>${t.text}</span><button data-del="${i}">✕</button></div>`).join("");
+  q("#txtlist").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
+   state.texts.splice(+b.dataset.del,1);renderTexts();});};
+ q("#addText").onclick=()=>{const v=q("#newText").value.trim();if(!v)return;
+  state.texts.push({text:v,start:0,end:999,x:.08,y:.55,size:36});
+  q("#newText").value="";renderTexts();};
+ el.querySelectorAll(".vec").forEach(c=>c.onclick=()=>{
+  const n=c.dataset.v;
+  state.vectors.has(n)?state.vectors.delete(n):state.vectors.add(n);
+  c.classList.toggle("on");});
+ q("#fBlur").oninput=e=>state.focus.blur=+e.target.value;
+ q("#fZoom").oninput=e=>state.focus.zoom=+e.target.value;
+ q("#rec").onclick=()=>h.record(q("#rec"));
+ q("#music").onchange=e=>h.music(e.target.files[0]);
+ q("#volMusic").oninput=e=>{state.vol.music=+e.target.value;h.volumes();};
+ q("#volClip").oninput=e=>{state.vol.clip=+e.target.value;h.volumes();};
+}
+const $=s=>document.querySelector(s);
+const canvas=$("#preview"),ctx=canvas.getContext("2d"),video=$("#video");
+const musicEl=$("#musicEl"),voiceEl=$("#voiceEl");
+let lastBlob=null,recorder=null,clipNames=[];
+const fmt=s=>isFinite(s)?Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0"):"0:00";
+function loadClip(i,autoplay){
+ state.index=i;video.src=state.clips[i];video.load();
+ $("#clipinfo").textContent=`Klip ${i+1}/${state.clips.length}: ${clipNames[i]||""}`;
+ video.onloadedmetadata=()=>{video.currentTime=Math.min(.05,video.duration/2);
+  if(autoplay)video.play();};
+}
+$("#upload").onchange=e=>{
+ const files=[...e.target.files];if(!files.length)return;
+ state.clips=files.map(f=>URL.createObjectURL(f));
+ clipNames=files.map(f=>f.name);loadClip(0,false);};
+video.onended=()=>{ // lanjut klip berikutnya
+ if(state.index<state.clips.length-1)loadClip(state.index+1,true);
+ else{$("#play").textContent="▶";musicEl.pause();voiceEl.pause();}};
+function syncAudio(play){
+ for(const a of [musicEl,voiceEl]){if(!a.src)continue;
+  if(play){a.currentTime=video.currentTime;a.play().catch(()=>{})}else a.pause();}}
+$("#play").onclick=()=>{
+ if(!state.clips.length)return;
+ if(video.paused){if(video.ended||video.currentTime>=video.duration-.1)loadClip(0,true);
+  else video.play();syncAudio(true);$("#play").textContent="⏸";}
+ else{video.pause();syncAudio(false);$("#play").textContent="▶";}};
+$("#seek").oninput=e=>{if(video.duration)
+ video.currentTime=e.target.value/1000*video.duration;};
+canvas.onclick=e=>{const r=canvas.getBoundingClientRect();
+ state.focus.x=(e.clientX-r.left)/r.width;
+ state.focus.y=(e.clientY-r.top)/r.height;};
+$("#export").onclick=async()=>{
+ if(!state.clips.length)return alert("Pilih video dulu bro");
+ $("#export").textContent="⏳ Exporting...";
+ await exportVideo(canvas,video,[video,musicEl,voiceEl],
+  b=>{lastBlob=b;$("#export").textContent="⬇ Export";shareFile(b);},
+  (t,d)=>{$("#export").textContent=`⏳ ${fmt(t)} / ${fmt(d)}`;});};
+$("#share").onclick=()=>lastBlob?shareFile(lastBlob):alert("Export dulu bro");
+buildUI($("#panel"),{
+ record:async btn=>{
+  if(recorder){state.voiceUrl=await recorder.stop();recorder=null;
+   voiceEl.src=state.voiceUrl;btn.textContent="🎙 Rekam ulang suara + subtitle";
+   btn.classList.remove("on");return;}
+  btn.textContent="⏹ Stop rekam";btn.classList.add("on");
+  recorder=await recordVoice(txt=>{
+   state.subtitles=[{text:txt,start:0,end:999}];});},
+ music:f=>{if(f){state.musicUrl=URL.createObjectURL(f);musicEl.src=state.musicUrl;}},
+ volumes:()=>{musicEl.volume=state.vol.music;video.volume=state.vol.clip;}});
+function drawCover(c,x,y,w,h){ // crop tengah, nggak gepeng
+ const vw=video.videoWidth,vh=video.videoHeight;if(!vw)return;
+ const s=Math.max(w/vw,h/vh),dw=vw*s,dh=vh*s;
+ c.drawImage(video,x+(w-dw)/2,y+(h-dh)/2,dw,dh);}
+function frame(){
+ const W=canvas.width,H=canvas.height,t=video.currentTime||0;
+ canvas.duration=video.duration||0;
+ ctx.fillStyle="#000";ctx.fillRect(0,0,W,H);
+ if(video.readyState>=2){
+  drawCover(ctx,0,0,W,H); // asli
+  if(state.lutIntensity>0){ // LUT ditumpuk sesuai intensity
+   ctx.save();ctx.globalAlpha=state.lutIntensity;
+   ctx.filter=lutFilter(state.lut,1);
+   if(!drawFocus(ctx,drawCover,W,H,t,state.focus))drawCover(ctx,0,0,W,H);
+   ctx.restore();}
+  // transisi fade di akhir klip kalau ada klip berikutnya
+  if(state.transition!=="cut"&&state.index<state.clips.length-1&&video.duration){
+   const sisa=video.duration-t;
+   if(sisa<.6){ctx.fillStyle=`rgba(0,0,0,${state.transition==="fade"?1-sisa/.6:(.6-sisa)/.6})`;
+    ctx.fillRect(0,0,W,H);}}}
+ drawVectors(ctx,W,H,performance.now()/1000,state.vectors);
+ drawOverlay(ctx,W,H,t,state);
+ if(video.duration){$("#seek").value=t/video.duration*1000;
+  $("#time").textContent=fmt(t)+" / "+fmt(video.duration);}
+ requestAnimationFrame(frame);}
+frame();
+
+</script>
+</body></html>
