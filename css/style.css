@@ -1,0 +1,7 @@
+body{font-family:Inter,system-ui,sans-serif;background:#141210;color:#f3ead9;margin:0;padding:16px}
+.upload{display:block;background:#b5542d;color:#fff;text-align:center;padding:18px;border-radius:14px;font-weight:800;font-size:18px}
+canvas{width:100%;max-width:420px;display:block;margin:14px auto;background:#000;border-radius:14px}
+button,.btn{background:#2a241e;color:#f3ead9;border:1px solid #4a3f33;padding:12px 16px;border-radius:10px;text-decoration:none;display:inline-block}
+.row{display:flex;gap:8px;justify-content:center;margin:10px}
+section{background:#1e1a16;border-radius:14px;padding:14px;margin:12px auto;max-width:560px}
+label{display:block;margin:10px 0}input,select,textarea{width:100%;padding:10px;border-radius:8px}
